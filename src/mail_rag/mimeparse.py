@@ -63,7 +63,7 @@ def _links(html: str, text: str) -> list[tuple[str, str]]:
 
 
 def is_unsubscribe_candidate(url: str, label: str) -> bool:
-    """Check whether a URL or link label looks related to unsubscribing.
+    """Match URLs and link labels against known unsubscribe terms.
 
     Args:
         url: Extracted link URL.

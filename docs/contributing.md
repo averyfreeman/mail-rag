@@ -7,7 +7,7 @@ uv sync --group docs --group test
 uv run mkdocs serve
 ```
 
-Build the static site with strict warnings before changing or publishing docs:
+After editing docs, build the site with strict warnings:
 
 ```sh
 uv run mkdocs build --strict

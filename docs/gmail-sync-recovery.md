@@ -27,6 +27,6 @@ For PostgreSQL `DataError` about NUL bytes, parsed email text must have NUL char
 
 ## Confirm completion and embed
 
-The initial import is complete when `initial_sync_in_progress` is false, `last_full_sync` is set, and `sync_error` is empty. Then start llama.cpp if needed, run `mail-rag embed`, and check `mail-rag status` until `pending_embeddings` is zero.
+The initial import is complete when `initial_sync_in_progress` is false, `last_full_sync` is set, and `sync_error` is null. Then start llama.cpp if needed, run `mail-rag embed`, and check `mail-rag status` until `pending_embeddings` is zero.
 
 Embedding commits each successful batch. If the command stops, fix the server error and run it again. See [local embeddings](embeddings.md) for physical batch size and request batch size settings.

@@ -13,7 +13,7 @@ mail-rag status
 mail-rag quota status
 ```
 
-The initial import is complete when `initial_sync_in_progress` is false, `last_full_sync` is set, and `sync_error` is empty. Follow the [recovery runbook](gmail-sync-recovery.md) after an import error. Do not reset the checkpoint or quota ceiling as a routine retry step.
+The initial import is complete when `initial_sync_in_progress` is false, `last_full_sync` is set, and `sync_error` is null. Follow the [recovery runbook](gmail-sync-recovery.md) after an import error. Do not reset the checkpoint or quota ceiling as a routine retry step.
 
 ## Quota governor
 
