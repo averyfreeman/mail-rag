@@ -1,0 +1,26 @@
+[Unit]
+Description=Optional local-only Dovecot IMAP access to the Mail RAG archive
+After=postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+RuntimeDirectory=dovecot-mail-rag
+RuntimeDirectoryMode=0755
+ExecStart=/usr/sbin/dovecot -F -c /etc/dovecot/mail-rag.conf
+ExecReload=/usr/bin/doveadm -c /etc/dovecot/mail-rag.conf reload
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65536
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/run/dovecot-mail-rag /var/db/mail-archive /var/lib/dovecot
+
+[Install]
+WantedBy=multi-user.target

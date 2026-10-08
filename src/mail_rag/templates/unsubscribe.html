@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Mail RAG · Unsubscribe{% endblock %}
+{% block body %}
+<section class="page-heading"><p class="eyebrow">Unique endpoints grouped locally</p><h1>Unsubscribe options</h1><p>RFC 8058 options are grouped by exact endpoint. Select up to 25 eligible endpoints for one preview; approval verifies a stored message for each and sends one POST per endpoint. Other URLs open only if you choose them.</p></section>
+<form method="post" action="/batches/new" class="panel">
+<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="kind" value="unsubscribe">
+<h2>List-Unsubscribe headers</h2><div class="table-wrap"><table>
+<thead><tr><th>Select</th><th>List / sender</th><th>Endpoint</th><th>Messages</th><th>Type</th><th>Manual action</th></tr></thead><tbody>
+{% for row in rows %}<tr>
+  <td>{% if row.endpoint_type=="https-one-click" and row.one_click and row.signed_headers %}<input type="checkbox" name="endpoints" value="{{ row.endpoint }}" aria-label="Select unsubscribe endpoint for {{ row.senders }}">{% else %}—{% endif %}</td>
+  <td><strong>{{ row.list_id }}</strong><br><small>{{ row.senders or "Unknown sender" }}</small></td>
+  <td class="url">{{ row.endpoint }}</td><td>{{ row.messages }}</td>
+  <td>{{ row.endpoint_type }}{% if row.one_click %}<br><small>One-Click header</small>{% endif %}{% if row.signed_headers %}<br><small>Headers covered by DKIM</small>{% endif %}</td>
+  <td>{% if row.endpoint_type=="mailto" %}<a href="{{ row.endpoint }}" rel="noopener noreferrer">Open mailto draft</a>
+    {% else %}<span class="muted">Manual review</span>{% endif %}</td>
+</tr>{% else %}<tr><td colspan="6">No List-Unsubscribe headers found yet. Sync Gmail to populate this view.</td></tr>{% endfor %}
+</tbody></table></div><p class="muted">Bulk approval is limited to 25 exact endpoints per batch. Review every endpoint in the next screen before approving.</p><button class="secondary">Preview selected one-click endpoints</button></form>
+{% if page_count>1 %}<nav class="pagination"><span>Header groups · page {{ page }} of {{ page_count }}</span>{% if page>1 %}<a href="/unsubscribe?page={{ page-1 }}&amp;link_page={{ link_page }}">Previous</a>{% endif %}{% if page<page_count %}<a href="/unsubscribe?page={{ page+1 }}&amp;link_page={{ link_page }}">Next</a>{% endif %}</nav>{% endif %}
+<section class="panel"><h2>Body links that look like unsubscribe controls</h2><p class="muted">These are grouped by exact URL and shown as manual browser links. They are not fetched by the app.</p>
+{% if manual_candidates %}<div class="table-wrap"><table><thead><tr><th>Anchor</th><th>URL</th><th>Messages</th><th>Open manually</th></tr></thead><tbody>
+{% for row in manual_candidates %}<tr><td>{{ row.anchor_text or "Unsubscribe link" }}</td><td class="url">{{ row.url }}</td><td>{{ row.messages }}</td><td><a href="{{ row.url }}" target="_blank" rel="noopener noreferrer">Open link</a></td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p>No body links with unsubscribe or preference wording were found in this archive yet.</p>{% endif %}</section>
+{% if link_page_count>1 %}<nav class="pagination"><span>Body links · page {{ link_page }} of {{ link_page_count }}</span>{% if link_page>1 %}<a href="/unsubscribe?page={{ page }}&amp;link_page={{ link_page-1 }}">Previous</a>{% endif %}{% if link_page<link_page_count %}<a href="/unsubscribe?page={{ page }}&amp;link_page={{ link_page+1 }}">Next</a>{% endif %}</nav>{% endif %}
+{% endblock %}

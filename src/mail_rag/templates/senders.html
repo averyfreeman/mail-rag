@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Mail RAG · Senders{% endblock %}
+{% block body %}
+<section class="page-heading"><p class="eyebrow">Review before acting</p><h1>Sender overview</h1><p>Choose exact sender addresses or enter a domain. Every choice opens a preview with affected counts and sample subjects.</p></section>
+<form method="get" action="/senders" class="filters">
+  <input type="search" name="q" value="{{ query }}" placeholder="Filter sender or domain">
+  <select name="category"><option value="">All categories</option>{% for item in ["unreviewed","newsletter","retail_ads","political_fundraising","social","transactional","personal","other"] %}<option value="{{ item }}" {% if category==item %}selected{% endif %}>{{ item|replace("_"," ")|title }}</option>{% endfor %}</select>
+  <button>Filter</button>
+</form>
+<form method="post" action="/batches/new" class="panel batch-form">
+  <input type="hidden" name="token" value="{{ token }}">
+  <div class="action-row"><label><input id="select-page" type="checkbox"> Select all unprotected senders on this page</label><label>Selected senders <select name="kind">
+    <option value="trash">Move current messages to Trash</option>
+    <option value="spam">Mark current messages as Spam</option>
+    <option value="not-spam">Restore current Spam messages to Inbox</option>
+    <option value="filter-trash">Send future messages to Trash</option>
+    <option value="filter-never-spam">Create future Never-spam filters</option>
+  </select></label><button>Preview selected</button></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Select</th><th>Sender</th><th>Trusted sender</th><th>Category</th><th>Messages</th><th>Unread</th><th>Has unsubscribe</th><th>Latest</th></tr></thead>
+    <tbody>
+    {% for row in rows %}<tr>
+      <td><input type="checkbox" name="senders" value="{{ row.email }}" data-protected="{{ 'true' if row.protected else 'false' }}" aria-label="Select {{ row.email }}"></td>
+      <td><strong>{{ row.name or row.email }}</strong><br><small>{{ row.email }}</small></td>
+      <td>{% if row.protected %}<span class="badge">Protected</span>{% else %}<span class="muted">Not protected</span>{% endif %}<br>
+        <button type="submit" class="small-button" formnovalidate
+          formaction="/senders/protection?target_sender={{ row.email|urlencode }}&amp;protected={{ 'false' if row.protected else 'true' }}">{{ "Unprotect" if row.protected else "Protect" }}</button>
+      </td>
+      <td><span class="badge">{{ row.category|replace("_"," ") }}</span>{% if row.rationale %}<br><small>{{ row.rationale }}</small>{% endif %}</td>
+      <td>{{ "{:,}".format(row.count) }}</td><td>{{ "{:,}".format(row.unread) }}</td>
+      <td>{{ "Yes" if row.has_unsubscribe else "—" }}</td><td>{{ row.latest or "—" }}</td>
+    </tr>{% else %}<tr><td colspan="8">No senders match this view. Run <code>mail-rag sync</code> after Gmail authorization.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</form>
+{% if page_count>1 or total_senders %}<nav class="filters" aria-label="Sender pages"><span>Showing {{ ((page-1)*page_size+1) if total_senders else 0 }}–{{ [page*page_size,total_senders]|min }} of {{ total_senders }} senders · page {{ page }} of {{ page_count }}</span>{% if page>1 %}<a href="/senders?q={{ query|urlencode }}&amp;category={{ category|urlencode }}&amp;page={{ page-1 }}">Previous</a>{% endif %}{% if page<page_count %}<a href="/senders?q={{ query|urlencode }}&amp;category={{ category|urlencode }}&amp;page={{ page+1 }}">Next</a>{% endif %}</nav>{% endif %}
+<form method="post" action="/batches/new" class="panel domain-row">
+  <input type="hidden" name="token" value="{{ token }}">
+  <label for="domain-kind">Domain action <select id="domain-kind" name="kind"><option value="trash">Move current messages to Trash</option><option value="spam">Mark current messages as Spam</option></select></label>
+  <label for="domain">Preview all current messages from</label><input id="domain" name="domain" placeholder="example.com" required><button>Preview domain</button>
+</form>
+<p class="muted">Protection keeps a sender out of Mail RAG cleanup previews. To protect Gmail delivery too, preview and approve a Never-spam filter; it affects future messages. Restore already-spam messages to Inbox as a separate preview. Your own account is excluded from cleanup.</p>
+<p class="muted">Codex suggestions can be refreshed with <code>mail-rag classify --limit 40</code>. These labels are suggestions only; no action is applied by classification.</p>
+<script src="/static/senders.js" defer></script>
+{% endblock %}

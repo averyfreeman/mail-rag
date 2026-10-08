@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for Codex app-server socket changes
+
+[Path]
+# Example only: replace REPLACE_WITH_CODEX_SOCKET with the local socket path.
+PathChanged=REPLACE_WITH_CODEX_SOCKET
+Unit=mail-rag-codex-rebind.service
+
+[Install]
+WantedBy=multi-user.target

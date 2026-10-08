@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Mail RAG · Overview{% endblock %}
+{% block body %}
+<section class="hero">
+  <p class="eyebrow">Local archive</p>
+  <h1>Put the mailbox to work for you.</h1>
+  <p>Search message content, review noisy senders, and prepare cleanup batches. Mail stays in Gmail unless you approve a specific action.</p>
+  <form action="/search" method="get" class="searchbar">
+    <input type="search" name="q" placeholder="Try ‘unsubscribe’, ‘political fundraising’, or a sender…" required>
+    <button>Search mail</button>
+  </form>
+</section>
+{% if counts.email %}
+<section class="grid stats">
+  <article><span>Account</span><strong>{{ counts.email }}</strong></article>
+  <article><span>Archived messages</span><strong>{{ "{:,}".format(counts.messages) }}</strong></article>
+  <article><span>Unread locally</span><strong>{{ "{:,}".format(counts.unread) }}</strong></article>
+  <article><span>Distinct senders</span><strong>{{ "{:,}".format(counts.senders) }}</strong></article>
+</section>
+<section class="panel">
+  <h2>Search readiness</h2>
+  <p>PostgreSQL indexes message text as it arrives. Run <code>mail-rag embed</code> to add local llama.cpp vector embeddings for hybrid search. For a natural-language question, select <strong>Generate an answer with Codex</strong>; Codex expands the search terms and summarizes retrieved messages.</p>
+  {% if counts.last_sync %}<p class="muted">Last sync: {{ counts.last_sync }}</p>{% endif %}
+  {% if counts.sync_error %}<p class="notice">Last Gmail sync reported: {{ counts.sync_error }}</p>{% endif %}
+</section>
+{% else %}
+<section class="panel">
+  <h2>Connect Gmail when you’re ready</h2>
+  <p>Add a Google Desktop OAuth client JSON at <code>~/Library/Application Support/mail-rag/secrets/google-oauth.json</code>, then run <code>mail-rag authorize</code> and <code>mail-rag sync</code> in a terminal.</p>
+  <p>The first sync reads all Gmail labels, including Spam and Trash, without marking messages read.</p>
+</section>
+{% endif %}
+<section class="grid tiles">
+  <a class="tile" href="/senders"><span class="eyebrow">Review</span><h2>Senders</h2><p>Sort by message volume and unread count, then preview a sender or domain action.</p></a>
+  <a class="tile" href="/unsubscribe"><span class="eyebrow">Reduce noise</span><h2>Unsubscribe options</h2><p>Find distinct List-Unsubscribe endpoints and candidates found on message buttons.</p></a>
+</section>
+{% endblock %}

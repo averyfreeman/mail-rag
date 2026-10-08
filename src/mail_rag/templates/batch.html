@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Mail RAG · Action preview{% endblock %}
+{% block body %}
+<section class="page-heading"><p class="eyebrow">Explicit approval required</p><h1>Action preview</h1><p>Review the target and examples. Approving this page submits the exact saved snapshot to Gmail or the selected one-click endpoint.</p></section>
+<section class="panel">
+  <div class="action-row"><div><span class="badge">{{ batch.kind }}</span><span class="badge status-{{ batch.status }}">{{ batch.status }}</span></div><span class="muted">Expires {{ batch.expires_at }}</span></div>
+  {% if batch.kind=="unsubscribe" %}
+    <p><strong>Target:</strong> {{ batch.preview.endpoint_count }} unique HTTPS endpoints</p>
+    <p><strong>Eligible source messages:</strong> {{ batch.preview.message_count }}</p>
+    <div class="table-wrap"><table><thead><tr><th>List-ID</th><th>Sender</th><th>Endpoint</th><th>Source messages</th><th>Sample subject</th></tr></thead><tbody>
+    {% for row in batch.preview.endpoints %}<tr><td>{{ row.list_id or "not present" }}</td><td>{{ row.sender }}</td><td class="url">{{ row.endpoint }}</td><td>{{ row.messages }}</td><td>{{ row.subject or "(no subject)" }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <p>Approval re-verifies DKIM coverage of both required unsubscribe headers for one stored message per endpoint, then sends one RFC 8058 HTTPS POST per endpoint. Private network addresses and redirects are rejected. If a later request fails, the saved result records earlier accepted requests and any endpoint with an uncertain outcome.</p>
+  {% else %}
+    <p><strong>Target:</strong> {{ batch.criteria }}</p>
+    {% if batch.preview.future_filter %}<p><strong>Messages currently found from these senders:</strong> {{ "{:,}".format(batch.preview.message_count) }}</p>
+      <p><strong>Future filters to create:</strong> {{ "{:,}".format(batch.item_count) }}</p>
+    {% else %}<p><strong>Affected current messages:</strong> {{ "{:,}".format(batch.preview.message_count) }}</p>{% endif %}
+    <p><strong>Unique senders:</strong> {{ "{:,}".format(batch.preview.sender_count) }}</p>
+    {% if batch.kind=="filter-trash" %}<p>This creates a future Gmail filter per exact sender; matching new messages go to Trash. Existing messages are unchanged.</p>
+    {% elif batch.kind=="filter-never-spam" %}<p>This creates a future Never-spam filter per exact sender. Existing messages are unchanged; use the separate Restore current Spam messages action for them.</p>
+    {% elif batch.kind=="not-spam" %}<p>Selected messages currently marked Spam are restored to the Inbox. Other messages from those senders are unchanged.</p>
+    {% elif batch.kind=="trash" %}<p>Messages move to Gmail Trash and remain recoverable there.</p>
+    {% elif batch.kind=="spam" %}<p>Messages are marked Spam in Gmail.</p>{% endif %}
+    {% if batch.preview.protected_or_account_messages_excluded %}<p><strong>Protected or account messages excluded:</strong> {{ "{:,}".format(batch.preview.protected_or_account_messages_excluded) }}</p>{% endif %}
+    {% if batch.preview.samples %}<h2>Sample messages</h2><div class="table-wrap"><table><thead><tr><th>Sender</th><th>Subject</th><th>Gmail message ID</th></tr></thead><tbody>{% for row in batch.preview.samples %}<tr><td>{{ row.sender }}</td><td>{{ row.subject or "(no subject)" }}</td><td><code>{{ row.gmail_id }}</code></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% endif %}
+  {% if batch.status=="pending" %}<form method="post" action="/batches/{{ batch.id }}/approve" class="approve-form"><input type="hidden" name="token" value="{{ token }}"><button class="danger">Approve and apply this batch</button><a href="{{ '/unsubscribe' if batch.kind=='unsubscribe' else '/senders' }}">Cancel</a></form>{% endif %}
+  {% if batch.result %}<h2>Result</h2><pre>{{ batch.result }}</pre>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Mail RAG{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/pagination.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Mail RAG</a>
+    <nav><a href="/search">Search</a><a href="/senders">Senders</a><a href="/unsubscribe">Unsubscribe options</a></nav>
+  </header>
+  <main>{% block body %}{% endblock %}</main>
+  <footer>Local archive · Gmail changes require a reviewed batch approval · No permanent delete action</footer>
+</body>
+</html>

@@ -1,0 +1,4 @@
+{"version":3,"term":{"cols":88,"rows":22},"timestamp":0,"command":"python3 demos/mock_sync.py","title":"Resumable Gmail sync with quota feedback","env":{"TERM":"xterm-256color"}}
+[0,"o","Found 5 demo messages.\r\nStarting initial sync and saving a Gmail history checkpoint.\r\nGmail rate limit reached; reducing this account's sync target to 1,280 quota units/minute.\r\nImported 3/5 demo messages before the simulated interruption.\r\n"]
+[0.25,"o","Found 5 demo messages.\r\nResuming with 2 messages not yet stored; skipping 3 already stored.\r\nImported 2/2 demo messages.\r\nInitial local archive complete: 5 demo messages reconciled.\r\n"]
+[0.1,"x","0"]

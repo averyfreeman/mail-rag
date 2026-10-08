@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Mail RAG · Search{% endblock %}
+{% block body %}
+<section class="page-heading"><p class="eyebrow">PostgreSQL full-text search</p><h1>Search your mail</h1></section>
+<form action="/search" method="get" class="searchbar">
+  <input type="search" name="q" value="{{ query }}" placeholder="Words, sender, subject, or a question" required>
+  <label class="check-label"><input type="checkbox" name="answer_mode" value="true" {% if answer_mode %}checked{% endif %}> Generate an answer with Codex</label>
+  <button>Search</button>
+</form>
+{% if issue %}<p class="notice">{{ issue }}</p>{% endif %}
+{% if reply %}<section class="panel answer"><h2>Codex answer</h2><p>{{ reply }}</p><p class="muted">Answer cites the matching messages below. Email contents are treated as untrusted source text.</p></section>{% endif %}
+{% if query %}<p class="muted">{{ results|length }} results for <strong>{{ query }}</strong>.</p>{% endif %}
+{% for item in results %}
+<article class="message-card">
+  <div class="message-meta"><span>{{ item.sender_name or item.sender_email or "Unknown sender" }}{% if item.sender_name and item.sender_email %} &lt;{{ item.sender_email }}&gt;{% endif %}</span><time>{{ item.sent_at or "Date unknown" }}</time></div>
+  <h2>{{ item.subject or "(no subject)" }}</h2>
+  <p>{{ (item.body_text or item.snippet)[:900] }}</p>
+  <small>Local Gmail message ID: {{ item.gmail_id }}{% if item.inbox %} · In Inbox{% endif %}</small>
+</article>
+{% endfor %}
+{% if query and not results %}<section class="panel"><p>No matching messages found. Try a sender, subject phrase, or a different wording. With answer generation enabled, Codex also searches related terms.</p></section>{% endif %}
+{% endblock %}

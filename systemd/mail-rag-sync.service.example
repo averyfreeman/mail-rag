@@ -1,0 +1,25 @@
+[Unit]
+Description=Incrementally sync Gmail into the local Mail RAG archive
+After=postgresql.service
+
+[Service]
+Type=oneshot
+# Example only: replace REPLACE_WITH_* values before installing this unit.
+User=REPLACE_WITH_LOCAL_USER
+Group=REPLACE_WITH_LOCAL_GROUP
+WorkingDirectory=REPLACE_WITH_PROJECT_DIR
+EnvironmentFile=REPLACE_WITH_DATA_DIR/secrets/app.env
+ExecStart=REPLACE_WITH_PROJECT_DIR/.venv/bin/mail-rag sync
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=REPLACE_WITH_ARCHIVE_DIR REPLACE_WITH_DATA_DIR/secrets
+TimeoutStartSec=infinity

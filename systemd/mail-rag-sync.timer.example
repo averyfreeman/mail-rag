@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the local Gmail archive every six hours
+
+[Timer]
+OnBootSec=20m
+OnUnitActiveSec=6h
+Persistent=true
+RandomizedDelaySec=5m
+Unit=mail-rag-sync.service
+
+[Install]
+WantedBy=timers.target

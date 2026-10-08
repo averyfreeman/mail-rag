@@ -1,0 +1,7 @@
+[Unit]
+Description=Rebind Mail RAG to the Codex app-server socket
+After=mail-rag.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart mail-rag.service

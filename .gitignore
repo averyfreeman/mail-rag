@@ -1,0 +1,12 @@
+.venv/
+.env
+secrets/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+/site/
+/dist/
+/*.egg-info/
+HANDOFF.md
+PROMPTS.md

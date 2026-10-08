@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680">
+  <rect width="1200" height="680" fill="#10201d"/>
+  <rect x="36" y="36" width="1128" height="608" rx="18" fill="#172b27" stroke="#3f6258" stroke-width="2"/>
+  <g font-family="Menlo,monospace">
+    <text x="72" y="104" fill="#a9d8c4" font-size="22">MAIL RAG / OFFLINE SYNC DEMO</text>
+    <text x="72" y="174" fill="#f2f5f2" font-size="24">$ python3 demos/mock_sync.py</text>
+    <text x="72" y="224" fill="#f2f5f2" font-size="22">Found 5 demo messages.</text>
+    <text x="72" y="266" fill="#f2f5f2" font-size="22">Starting initial sync and saving a Gmail history checkpoint.</text>
+    <text x="72" y="320" fill="#e9be6b" font-size="22">Gmail rate limit reached; reducing this account's sync target to</text>
+    <text x="72" y="350" fill="#e9be6b" font-size="22">1,280 quota units/minute.</text>
+    <text x="72" y="398" fill="#f2f5f2" font-size="22">Imported 3/5 demo messages before the simulated interruption.</text>
+    <text x="72" y="446" fill="#a9d8c4" font-size="22">Resuming with 2 messages not yet stored; skipping 3 already stored.</text>
+    <text x="72" y="494" fill="#f2f5f2" font-size="22">Imported 2/2 demo messages.</text>
+    <text x="72" y="542" fill="#a9d8c4" font-size="22">Initial local archive complete: 5 demo messages reconciled.</text>
+    <text x="72" y="594" fill="#9eafaa" font-size="18">Synthetic data only. No Gmail or database connection.</text>
+  </g>
+</svg>
