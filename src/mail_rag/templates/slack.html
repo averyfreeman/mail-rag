@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Mail RAG · Slackermail Connector{% endblock %}
+{% block body %}
+<section class="panel">
+  <p class="eyebrow">Local Connector</p>
+  <h1>Slackermail Status &amp; Triage Activity</h1>
+  <section class="grid stats">
+    <article><span>Connector status</span><strong>{{ heartbeat.status if heartbeat else "Not running" }}</strong></article>
+    <article><span>Last heartbeat</span><strong>{{ heartbeat.last_seen_at if heartbeat else "Never" }}</strong></article>
+    <article><span>Delivered to Slack</span><strong>{{ "{:,}".format(heartbeat.delivered_total) if heartbeat else "0" }}</strong></article>
+    <article><span>Pending snoozes</span><strong>{{ snoozes | length }}</strong></article>
+  </section>
+  {% if heartbeat and heartbeat.last_error %}
+  <p class="notice">Last connector error: {{ heartbeat.last_error }}</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Pending 8-Hour Snoozes (SLEEP)</h2>
+  {% if snoozes %}
+  <table>
+    <thead>
+      <tr><th>Account</th><th>Sender</th><th>Subject</th><th>Wake At</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+      {% for s in snoozes %}
+      <tr>
+        <td>{{ s.account_email }}</td>
+        <td>{{ s.sender_email }}</td>
+        <td>{{ s.subject }}</td>
+        <td>{{ s.wake_at }}</td>
+        <td>
+          <form action="/slack/snoozes/{{ s.id }}/wake" method="post" style="display:inline">
+            <input type="hidden" name="token" value="{{ token }}">
+            <button type="submit">Wake Now</button>
+          </form>
+          <form action="/slack/snoozes/{{ s.id }}/cancel" method="post" style="display:inline">
+            <input type="hidden" name="token" value="{{ token }}">
+            <button type="submit">Cancel</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No pending snoozes.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Recent Slack Triage Events</h2>
+  {% if events %}
+  <table>
+    <thead>
+      <tr><th>Time</th><th>Account</th><th>Source</th><th>Command</th><th>Status</th><th>Detail</th></tr>
+    </thead>
+    <tbody>
+      {% for ev in events %}
+      <tr>
+        <td>{{ ev.created_at }}</td>
+        <td>{{ ev.account_email or "" }}</td>
+        <td>{{ ev.source }}</td>
+        <td><code>{{ ev.command }}{% if ev.argument %} {{ ev.argument }}{% endif %}</code></td>
+        <td>{{ ev.status }}</td>
+        <td>{{ ev.detail }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No Slack triage actions recorded yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

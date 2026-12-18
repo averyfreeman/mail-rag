@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Mail RAG · Accounts & Slack Routing{% endblock %}
+{% block body %}
+<section class="panel">
+  <p class="eyebrow">Multi-Account Sync &amp; Routing</p>
+  <h1>Connected Gmail &amp; Workspace Accounts</h1>
+  <p>Configure which Slack channel receives new unread inbox messages for each account. Only messages arriving after the <strong>Deliver After</strong> watermark are pushed to Slack, so historical archives never flood your channel.</p>
+</section>
+
+{% if accounts %}
+{% for acc in accounts %}
+<section class="panel">
+  <h2>{{ acc.email }}</h2>
+  <section class="grid stats">
+    <article><span>Archived messages</span><strong>{{ "{:,}".format(acc.messages) }}</strong></article>
+    <article><span>Unread locally</span><strong>{{ "{:,}".format(acc.unread) }}</strong></article>
+    <article><span>OAuth token</span><strong>{{ "Present" if acc.has_token else "Missing" }}</strong></article>
+    <article><span>Slack delivery</span><strong>{{ "Enabled" if acc.slack_enabled else "Disabled" }}</strong></article>
+  </section>
+  {% if acc.last_sync_at %}<p class="muted">Last sync: {{ acc.last_sync_at }}</p>{% endif %}
+  {% if acc.sync_error %}<p class="notice">Sync error: {{ acc.sync_error }}</p>{% endif %}
+  <form action="/accounts/{{ acc.id }}/slack-route" method="post">
+    <input type="hidden" name="token" value="{{ token }}">
+    <label>Slack Channel ID
+      <input type="text" name="slack_channel_id" value="{{ acc.slack_channel_id or '' }}" placeholder="C0123456789" required>
+    </label>
+    <label>
+      <input type="checkbox" name="enabled" value="true" {% if acc.slack_enabled %}checked{% endif %}>
+      Deliver new unread inbox messages to Slack
+    </label>
+    <label>
+      <input type="checkbox" name="reset_watermark" value="true">
+      Reset Deliver-After watermark to now (skip older unread mail)
+    </label>
+    {% if acc.deliver_after %}<p class="muted">Current watermark: {{ acc.deliver_after }}</p>{% endif %}
+    <button type="submit">Save Slack Route</button>
+  </form>
+</section>
+{% endfor %}
+{% else %}
+<section class="panel">
+  <p>No Gmail accounts imported yet. Run <code>mail-rag authorize --write</code> in a terminal to add your personal Gmail or Google Workspace account.</p>
+</section>
+{% endif %}
+{% endblock %}

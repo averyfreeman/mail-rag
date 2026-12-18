@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import actions
 from .config import settings
 from .db import connect
+from .gmail import has_token_for_account
 from .rag import answer, expand_search_terms, search
 
 ROOT = Path(__file__).parent
@@ -235,3 +236,171 @@ async def approve_batch(request: Request, batch_id: str, token: str = Form(...))
     except Exception:
         pass
     return RedirectResponse(url=f"/batches/{batch_id}", status_code=303)
+
+
+@app.get("/accounts", response_class=HTMLResponse)
+def accounts_page(request: Request):
+    """Render all connected Gmail/Workspace accounts and their Slack routing settings."""
+    with connect() as conn:
+        rows = conn.execute(
+            """SELECT a.id::text, a.email, a.last_sync_at, a.sync_error,
+                      count(m.id) FILTER (WHERE NOT m.is_deleted) AS msg_count,
+                      count(m.id) FILTER (WHERE NOT m.is_deleted AND NOT m.is_read) AS unread_count,
+                      r.slack_channel_id, coalesce(r.enabled, false), r.deliver_after
+               FROM mail_rag.accounts a
+               LEFT JOIN mail_rag.messages m ON m.account_id = a.id
+               LEFT JOIN mail_rag.slack_account_routes r ON r.account_id = a.id
+               GROUP BY a.id, a.email, a.last_sync_at, a.sync_error,
+                        r.slack_channel_id, r.enabled, r.deliver_after
+               ORDER BY a.created_at"""
+        ).fetchall()
+    accounts = [
+        {
+            "id": row[0],
+            "email": row[1],
+            "last_sync_at": row[2],
+            "sync_error": row[3],
+            "messages": row[4],
+            "unread": row[5],
+            "slack_channel_id": row[6],
+            "slack_enabled": row[7],
+            "deliver_after": row[8],
+            "has_token": has_token_for_account(row[1]),
+        }
+        for row in rows
+    ]
+    return templates.TemplateResponse(
+        request=request,
+        name="accounts.html",
+        context=_context(request, accounts=accounts),
+    )
+
+
+@app.post("/accounts/{account_id}/slack-route")
+async def update_slack_route(
+    request: Request,
+    account_id: str,
+    token: str = Form(...),
+    slack_channel_id: str = Form(...),
+    enabled: str = Form(default="false"),
+    reset_watermark: str = Form(default="false"),
+):
+    """Save or update an account's Slack channel routing and delivery watermark."""
+    await _check_post(request, token)
+    channel = slack_channel_id.strip()
+    if not channel:
+        raise HTTPException(status_code=400, detail="Slack channel ID is required.")
+    is_enabled = enabled.lower() == "true"
+    should_reset = reset_watermark.lower() == "true"
+    with connect() as conn:
+        if should_reset:
+            conn.execute(
+                """INSERT INTO mail_rag.slack_account_routes(account_id, slack_channel_id, enabled, deliver_after, updated_at)
+                   VALUES (%s, %s, %s, now(), now())
+                   ON CONFLICT (account_id) DO UPDATE SET
+                     slack_channel_id=EXCLUDED.slack_channel_id,
+                     enabled=EXCLUDED.enabled,
+                     deliver_after=now(),
+                     updated_at=now()""",
+                (account_id, channel, is_enabled),
+            )
+        else:
+            conn.execute(
+                """INSERT INTO mail_rag.slack_account_routes(account_id, slack_channel_id, enabled, updated_at)
+                   VALUES (%s, %s, %s, now())
+                   ON CONFLICT (account_id) DO UPDATE SET
+                     slack_channel_id=EXCLUDED.slack_channel_id,
+                     enabled=EXCLUDED.enabled,
+                     updated_at=now()""",
+                (account_id, channel, is_enabled),
+            )
+    return RedirectResponse(url="/accounts", status_code=303)
+
+
+@app.get("/slack", response_class=HTMLResponse)
+def slack_page(request: Request):
+    """Render Slackermail connector heartbeat, pending snoozes, and recent triage events."""
+    with connect() as conn:
+        hb_row = conn.execute(
+            """SELECT status, last_seen_at, last_error, delivered_total
+               FROM mail_rag.slack_connector_heartbeat
+               WHERE connector_name = 'slackermail'"""
+        ).fetchone()
+        snooze_rows = conn.execute(
+            """SELECT s.id, a.email, coalesce(m.sender_email, ''), coalesce(m.subject, ''), s.wake_at
+               FROM mail_rag.slack_snoozes s
+               JOIN mail_rag.accounts a ON a.id = s.account_id
+               JOIN mail_rag.messages m ON m.id = s.message_id
+               WHERE s.status = 'pending'
+               ORDER BY s.wake_at ASC
+               LIMIT 100"""
+        ).fetchall()
+        event_rows = conn.execute(
+            """SELECT e.created_at, a.email, e.source, e.command, e.argument, e.status, e.detail
+               FROM mail_rag.slack_triage_events e
+               LEFT JOIN mail_rag.accounts a ON a.id = e.account_id
+               ORDER BY e.created_at DESC
+               LIMIT 50"""
+        ).fetchall()
+
+    heartbeat = (
+        {
+            "status": hb_row[0],
+            "last_seen_at": hb_row[1],
+            "last_error": hb_row[2],
+            "delivered_total": hb_row[3],
+        }
+        if hb_row
+        else None
+    )
+    snoozes = [
+        {
+            "id": r[0],
+            "account_email": r[1],
+            "sender_email": r[2],
+            "subject": r[3],
+            "wake_at": r[4],
+        }
+        for r in snooze_rows
+    ]
+    events = [
+        {
+            "created_at": r[0],
+            "account_email": r[1],
+            "source": r[2],
+            "command": r[3],
+            "argument": r[4],
+            "status": r[5],
+            "detail": r[6],
+        }
+        for r in event_rows
+    ]
+    return templates.TemplateResponse(
+        request=request,
+        name="slack.html",
+        context=_context(request, heartbeat=heartbeat, snoozes=snoozes, events=events),
+    )
+
+
+@app.post("/slack/snoozes/{snooze_id}/wake")
+async def wake_snooze_now(request: Request, snooze_id: int, token: str = Form(...)):
+    """Reschedule a pending snooze to wake immediately on the next connector poll."""
+    await _check_post(request, token)
+    with connect() as conn:
+        conn.execute(
+            "UPDATE mail_rag.slack_snoozes SET wake_at=now() WHERE id=%s AND status='pending'",
+            (snooze_id,),
+        )
+    return RedirectResponse(url="/slack", status_code=303)
+
+
+@app.post("/slack/snoozes/{snooze_id}/cancel")
+async def cancel_snooze(request: Request, snooze_id: int, token: str = Form(...)):
+    """Cancel a pending snooze."""
+    await _check_post(request, token)
+    with connect() as conn:
+        conn.execute(
+            "UPDATE mail_rag.slack_snoozes SET status='cancelled' WHERE id=%s AND status='pending'",
+            (snooze_id,),
+        )
+    return RedirectResponse(url="/slack", status_code=303)
