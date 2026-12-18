@@ -136,27 +136,64 @@ def _is_gmail_rate_limit_error(exc: HttpError) -> bool:
     return "units per minute per user" in detail or "total query cost" in detail
 
 
-def _store_credentials(credentials: Credentials) -> None:
-    settings.oauth_token_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix="gmail-token-", dir=settings.oauth_token_file.parent)
+def token_path_for_account(email: str) -> Path:
+    """Return the per-account OAuth token file path inside secrets/tokens/."""
+    normalized = email.strip().lower()
+    if (
+        not normalized
+        or "@" not in normalized
+        or "/" in normalized
+        or "\\" in normalized
+        or ".." in normalized
+        or any(ch.isspace() for ch in normalized)
+    ):
+        raise ValueError(f"Invalid account email for token path: {email!r}")
+    return settings.secrets_dir / "tokens" / f"{normalized}.json"
+
+
+def resolve_token_file(email: str | None = None) -> Path:
+    """Resolve the OAuth token path for an account, falling back to the legacy token file."""
+    if email:
+        per_account = token_path_for_account(email)
+        if per_account.exists():
+            return per_account
+    return settings.oauth_token_file
+
+
+def has_token_for_account(email: str | None = None) -> bool:
+    """Return whether a saved OAuth token file exists for the given account."""
+    if email and token_path_for_account(email).exists():
+        return True
+    return settings.oauth_token_file.exists()
+
+
+def _store_credentials(credentials: Credentials, target_path: Path | None = None) -> None:
+    dest = target_path or settings.oauth_token_file
+    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix="gmail-token-", dir=dest.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             stream.write(credentials.to_json())
             stream.flush()
             os.fsync(stream.fileno())
         os.chmod(name, 0o600)
-        os.replace(name, settings.oauth_token_file)
+        os.replace(name, dest)
     finally:
         if os.path.exists(name):
             os.unlink(name)
 
 
-def authorize(write: bool = False) -> None:
+def authorize(write: bool = False, email: str | None = None) -> str:
     """Run the installed-app OAuth flow and save local Gmail credentials.
 
     Args:
         write: Request message-change and filter scopes in addition to read-only
             access. Leave false for import and search workflows.
+        email: Optional expected account email; when omitted, the authorized
+            Gmail profile email is used for per-account storage.
+
+    Returns:
+        The authorized account email address.
     """
     if not settings.oauth_client_file.exists():
         raise SystemExit(f"Place your Google Desktop OAuth JSON at {settings.oauth_client_file} first.")
@@ -168,30 +205,41 @@ def authorize(write: bool = False) -> None:
         success_message="Authorization complete. You can close this browser tab.",
         access_type="offline", prompt="consent",
     )
-    _store_credentials(credentials)
+    service = build("gmail", "v1", credentials=credentials, cache_discovery=False)
+    profile = service.users().getProfile(userId="me").execute()
+    authorized_email = (email or profile["emailAddress"]).strip().lower()
+    per_account_path = token_path_for_account(authorized_email)
+    _store_credentials(credentials, per_account_path)
+    if not settings.oauth_token_file.exists():
+        _store_credentials(credentials, settings.oauth_token_file)
+    with connect() as conn:
+        ensure_account(conn, authorized_email)
     mode = "read and cleanup" if write else "read-only import"
-    print(f"Saved local Google credentials for {mode} at {settings.oauth_token_file}")
+    print(f"Saved local Google credentials for {authorized_email} ({mode}) at {per_account_path}")
+    return authorized_email
 
 
-def get_service(write: bool = False) -> Any:
+def get_service(write: bool = False, email: str | None = None) -> Any:
     """Create an authenticated Gmail API client from the local token.
 
     Args:
         write: Require the expanded scopes used by cleanup actions.
+        email: Optional account email to select a per-account token file.
 
     Returns:
         An authorized Google API discovery client.
     """
-    if not settings.oauth_token_file.exists():
+    token_file = resolve_token_file(email)
+    if not token_file.exists():
         raise SystemExit("Gmail is not authorized yet. Add the Google OAuth client JSON and run `mail-rag authorize`.")
     scopes = WRITE_SCOPES if write else READ_SCOPES
-    credentials = Credentials.from_authorized_user_file(str(settings.oauth_token_file), scopes=scopes)
+    credentials = Credentials.from_authorized_user_file(str(token_file), scopes=scopes)
     if not credentials.has_scopes(scopes):
         mode = "--write" if write else "without --write"
         raise SystemExit(f"Saved OAuth grant does not include the required scopes. Run `mail-rag authorize {mode}`.")
     if credentials.expired and credentials.refresh_token:
         credentials.refresh(Request())
-        _store_credentials(credentials)
+        _store_credentials(credentials, token_file)
     return build("gmail", "v1", credentials=credentials, cache_discovery=False)
 
 
@@ -594,7 +642,7 @@ def _sync_locked(service: Any, lock_conn: Any, *, reset_quota: bool = False) -> 
         raise
 
 
-def sync(*, reset_quota: bool = False) -> None:
+def sync(*, reset_quota: bool = False, email: str | None = None) -> None:
     """Import or incrementally reconcile Gmail with the local archive.
 
     The sync holds a PostgreSQL advisory lock, paces message fetches using the
@@ -604,12 +652,14 @@ def sync(*, reset_quota: bool = False) -> None:
     Args:
         reset_quota: Clear the learned rate and manual ceiling before syncing
             at the configured quota limit.
+        email: Optional account email to sync using its per-account OAuth token.
     """
-    service = get_service(write=False)
+    service = get_service(write=False, email=email)
+    lock_key = f"mail-rag-gmail-sync:{email.lower()}" if email else "mail-rag-gmail-sync"
     with connect() as lock_conn:
-        if not lock_conn.execute("SELECT pg_try_advisory_lock(hashtext('mail-rag-gmail-sync'))").fetchone()[0]:
+        if not lock_conn.execute("SELECT pg_try_advisory_lock(hashtext(%s))", (lock_key,)).fetchone()[0]:
             raise SystemExit("A Gmail sync is already running.")
         try:
             _sync_locked(service, lock_conn, reset_quota=reset_quota)
         finally:
-            lock_conn.execute("SELECT pg_advisory_unlock(hashtext('mail-rag-gmail-sync'))")
+            lock_conn.execute("SELECT pg_advisory_unlock(hashtext(%s))", (lock_key,))
