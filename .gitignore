@@ -10,3 +10,6 @@ __pycache__/
 /*.egg-info/
 HANDOFF.md
 PROMPTS.md
+
+# Local, username-specific launchd agents
+launchd/*.plist

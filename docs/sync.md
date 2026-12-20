@@ -13,7 +13,22 @@ mail-rag status
 mail-rag quota status
 ```
 
-The initial import is complete when `initial_sync_in_progress` is false, `last_full_sync` is set, and `sync_error` is null. Follow the [recovery runbook](gmail-sync-recovery.md) after an import error. Do not reset the checkpoint or quota ceiling as a routine retry step.
+`mail-rag status` lists every imported account under `accounts`, with per-account
+counts, sync state, and quota target. The top-level fields mirror the first account
+for compatibility.
+
+Authorize and sync additional accounts one at a time:
+
+```sh
+mail-rag authorize --write
+mail-rag sync --account work@example.com
+```
+
+`--account` selects which authenticated account to sync; without it, `sync` uses the
+first authenticated account. The initial import is complete when
+`initial_sync_in_progress` is false, `last_full_sync` is set, and `sync_error` is null.
+Follow the [recovery runbook](gmail-sync-recovery.md) after an import error. Do not
+reset the checkpoint or quota ceiling as a routine retry step.
 
 ## Quota governor
 

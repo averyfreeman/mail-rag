@@ -17,18 +17,22 @@ from .rag import classify_senders
 
 def _status() -> None:
     with connect() as conn:
-        account = conn.execute(
-            """SELECT email,last_sync_at,last_full_sync_at,sync_error,gmail_quota_units_per_minute,
-                      gmail_full_sync_baseline_history_id
-               FROM mail_rag.accounts ORDER BY created_at LIMIT 1"""
-        ).fetchone()
-        if not account:
+        rows = conn.execute(
+            """SELECT a.email,a.last_sync_at,a.last_full_sync_at,a.sync_error,
+                      a.gmail_quota_units_per_minute,a.gmail_full_sync_baseline_history_id,
+                      count(m.id) FILTER (WHERE NOT m.is_deleted),
+                      count(m.id) FILTER (WHERE NOT m.is_deleted AND NOT m.is_read),
+                      count(m.id) FILTER (WHERE NOT m.is_deleted AND m.in_inbox),
+                      count(DISTINCT lower(m.sender_email)) FILTER (WHERE NOT m.is_deleted)
+               FROM mail_rag.accounts a
+               LEFT JOIN mail_rag.messages m ON m.account_id = a.id
+               GROUP BY a.id,a.email,a.last_sync_at,a.last_full_sync_at,a.sync_error,
+                        a.gmail_quota_units_per_minute,a.gmail_full_sync_baseline_history_id
+               ORDER BY a.created_at"""
+        ).fetchall()
+        if not rows:
             print("No Gmail account has been imported yet.")
             return
-        counts = conn.execute(
-            """SELECT count(*),count(*) FILTER(WHERE NOT is_read),count(*) FILTER(WHERE in_inbox),
-                      count(DISTINCT lower(sender_email)) FROM mail_rag.messages WHERE NOT is_deleted"""
-        ).fetchone()
         chunks = conn.execute("SELECT count(*) FROM mail_rag.message_chunks").fetchone()[0]
         pending_embeddings = conn.execute(
             """SELECT count(*) FROM mail_rag.message_chunks c
@@ -37,14 +41,30 @@ def _status() -> None:
             (settings.embedding_model,),
         ).fetchone()[0]
         unsub = conn.execute("SELECT count(DISTINCT endpoint) FROM mail_rag.unsubscribe_options").fetchone()[0]
-    print(json.dumps({"account": account[0], "last_sync": account[1].isoformat() if account[1] else None,
-                      "last_full_sync": account[2].isoformat() if account[2] else None, "sync_error": account[3],
-                      "learned_gmail_quota_units_per_minute": account[4],
-                      "initial_sync_in_progress": account[5] is not None,
-                      "messages": counts[0], "unread": counts[1], "inbox": counts[2], "senders": counts[3],
-                      "text_chunks": chunks, "pending_embeddings": pending_embeddings,
-                      "embedding_model": settings.embedding_model,
-                      "distinct_unsubscribe_endpoints": unsub}, indent=2))
+    accounts = [
+        {
+            "account": row[0],
+            "last_sync": row[1].isoformat() if row[1] else None,
+            "last_full_sync": row[2].isoformat() if row[2] else None,
+            "sync_error": row[3],
+            "learned_gmail_quota_units_per_minute": row[4],
+            "initial_sync_in_progress": row[5] is not None,
+            "messages": row[6],
+            "unread": row[7],
+            "inbox": row[8],
+            "senders": row[9],
+        }
+        for row in rows
+    ]
+    primary = accounts[0]
+    print(json.dumps({
+        **primary,
+        "accounts": accounts,
+        "text_chunks": chunks,
+        "pending_embeddings": pending_embeddings,
+        "embedding_model": settings.embedding_model,
+        "distinct_unsubscribe_endpoints": unsub,
+    }, indent=2))
 
 
 def _quota_account(conn, email: str | None) -> tuple[str, str, int | None, int | None, object | None, object | None]:
@@ -194,6 +214,9 @@ def main() -> None:
         "--reset-quota", action="store_true",
         help="clear the learned rate and manual ceiling before syncing at the configured limit",
     )
+    sync_parser.add_argument(
+        "--account", help="Gmail account email to sync; defaults to the first authenticated account",
+    )
     quota_parser = sub.add_parser("quota", help="inspect or control the per-account Gmail quota governor")
     quota_sub = quota_parser.add_subparsers(dest="quota_command", required=True)
     quota_status_parser = quota_sub.add_parser("status", help="show the current Gmail request rate and ceiling")
@@ -216,7 +239,7 @@ def main() -> None:
         if args.command == "authorize":
             gmail.authorize(write=args.write)
         elif args.command == "sync":
-            gmail.sync(reset_quota=args.reset_quota)
+            gmail.sync(reset_quota=args.reset_quota, email=args.account)
         elif args.command == "quota":
             if args.quota_command == "status":
                 _quota_status(args.account)
