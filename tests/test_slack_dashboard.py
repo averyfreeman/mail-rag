@@ -65,3 +65,59 @@ def test_accounts_and_slack_dashboard_render(monkeypatch):
     assert "running" in r_slack.text
     assert "Invoice" in r_slack.text
     assert "quick_button" in r_slack.text
+
+
+def _enable_ui_token(monkeypatch, token: str = "local-secret"):
+    from dataclasses import replace
+
+    monkeypatch.setattr(web, "settings", replace(web.settings, ui_token=token))
+
+
+def test_slack_route_post_accepts_same_origin_and_loopback_ports(monkeypatch):
+    conn = _FakeConn()
+
+    @contextmanager
+    def _fake_connect():
+        yield conn
+
+    monkeypatch.setattr(web, "connect", _fake_connect)
+    _enable_ui_token(monkeypatch)
+
+    client = TestClient(web.app, base_url="http://127.0.0.1:8787")
+    r_same = client.post(
+        "/accounts/acc-1/slack-route",
+        data={"token": "local-secret", "slack_channel_id": "C_INBOX", "enabled": "true"},
+        headers={"origin": "http://127.0.0.1:8787"},
+        follow_redirects=False,
+    )
+    assert r_same.status_code == 303
+
+    forwarded = TestClient(web.app, base_url="http://localhost:49152")
+    r_forwarded = forwarded.post(
+        "/accounts/acc-1/slack-route",
+        data={"token": "local-secret", "slack_channel_id": "C_INBOX", "enabled": "true"},
+        headers={"origin": "http://localhost:49152"},
+        follow_redirects=False,
+    )
+    assert r_forwarded.status_code == 303
+
+
+def test_slack_route_post_rejects_foreign_origin(monkeypatch):
+    conn = _FakeConn()
+
+    @contextmanager
+    def _fake_connect():
+        yield conn
+
+    monkeypatch.setattr(web, "connect", _fake_connect)
+    _enable_ui_token(monkeypatch)
+
+    client = TestClient(web.app, base_url="http://127.0.0.1:8787")
+    r_foreign = client.post(
+        "/accounts/acc-1/slack-route",
+        data={"token": "local-secret", "slack_channel_id": "C_INBOX", "enabled": "true"},
+        headers={"origin": "https://evil.example"},
+        follow_redirects=False,
+    )
+    assert r_foreign.status_code == 403
+    assert "origin" in r_foreign.json()["detail"]

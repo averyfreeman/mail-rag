@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -42,11 +43,50 @@ def _context(request: Request, **extra: Any) -> dict[str, Any]:
 
 
 async def _check_post(request: Request, token: str) -> None:
+    """Validate the form token and the request's same-origin boundary.
+
+    The Origin header may name the request's own Host (including a
+    port-forwarded host), the configured ``MAIL_RAG_PUBLIC_URL``, or any
+    loopback address on any local port.
+
+    Args:
+        request: Incoming form request.
+        token: Hidden form token compared with ``MAIL_RAG_UI_TOKEN``.
+
+    Raises:
+        HTTPException: If the token is invalid or the Origin is foreign.
+    """
     if not settings.ui_token or not hmac.compare_digest(token or "", settings.ui_token):
         raise HTTPException(status_code=403, detail="Invalid local approval token.")
     origin = request.headers.get("origin")
-    if origin and origin not in {"http://127.0.0.1:8787", "http://localhost:8787"}:
-        raise HTTPException(status_code=403, detail="The request origin is not the local Mail RAG app.")
+    if origin and not _is_allowed_origin(request, origin):
+        raise HTTPException(
+            status_code=403,
+            detail=f"The request origin is not the local Mail RAG app: {origin}",
+        )
+
+
+def _is_allowed_origin(request: Request, origin: str) -> bool:
+    """Return whether a POST Origin matches the app's host or a local origin.
+
+    Args:
+        request: Incoming form request whose Host header is the same-origin target.
+        origin: Value of the request's Origin header.
+
+    Returns:
+        Whether the origin may submit local review actions.
+    """
+    parsed = urlsplit(origin)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return False
+    if parsed.netloc.lower() == request.headers.get("host", "").lower():
+        return True
+    forwarded_host = request.headers.get("x-forwarded-host", "").split(",")[0].strip()
+    if forwarded_host and parsed.netloc.lower() == forwarded_host.lower():
+        return True
+    if origin.rstrip("/") == settings.public_url.rstrip("/"):
+        return True
+    return parsed.hostname in {"127.0.0.1", "localhost", "::1"}
 
 
 def _account_counts() -> dict[str, Any]:
