@@ -121,3 +121,23 @@ def test_slack_route_post_rejects_foreign_origin(monkeypatch):
     )
     assert r_foreign.status_code == 403
     assert "origin" in r_foreign.json()["detail"]
+
+
+def test_slack_route_post_accepts_null_origin(monkeypatch):
+    conn = _FakeConn()
+
+    @contextmanager
+    def _fake_connect():
+        yield conn
+
+    monkeypatch.setattr(web, "connect", _fake_connect)
+    _enable_ui_token(monkeypatch)
+
+    client = TestClient(web.app, base_url="http://127.0.0.1:8787")
+    r_null = client.post(
+        "/accounts/acc-1/slack-route",
+        data={"token": "local-secret", "slack_channel_id": "C_INBOX", "enabled": "true"},
+        headers={"origin": "null"},
+        follow_redirects=False,
+    )
+    assert r_null.status_code == 303

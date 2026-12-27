@@ -47,7 +47,9 @@ async def _check_post(request: Request, token: str) -> None:
 
     The Origin header may name the request's own Host (including a
     port-forwarded host), the configured ``MAIL_RAG_PUBLIC_URL``, or any
-    loopback address on any local port.
+    loopback address on any local port. A literal ``null`` Origin is also
+    accepted: sandboxed preview panes and saved-page viewers send it, and the
+    hidden form token remains the primary authorization for local actions.
 
     Args:
         request: Incoming form request.
@@ -77,6 +79,8 @@ def _is_allowed_origin(request: Request, origin: str) -> bool:
         Whether the origin may submit local review actions.
     """
     parsed = urlsplit(origin)
+    if origin.strip().lower() == "null":
+        return True
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         return False
     if parsed.netloc.lower() == request.headers.get("host", "").lower():
