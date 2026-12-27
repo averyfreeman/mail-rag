@@ -26,18 +26,19 @@ Semantic search and generated answers use optional local services. Start llama.c
 
 ## Documentation and development
 
-The [documentation source](docs/index.md) includes setup, sync recovery, embeddings, search, architecture, and Python API reference. Build and preview it with:
+The [documentation source](docs/index.md) includes setup, sync recovery, embeddings, search, architecture, and Python API reference. The site is built with Astro Starlight from `docs-site/`. Build and preview it with:
 
 ```sh
-uv sync --group docs --group test
-uv run mkdocs serve
+cd docs-site
+npm install
+npm run dev
 ```
 
 Run the existing tests and build the site with:
 
 ```sh
-uv run pytest
-uv run mkdocs build --strict
+mail-rag/.venv/bin/python -m pytest
+cd docs-site && npm run build
 ```
 
 The terminal demo uses synthetic messages and does not connect to Gmail or PostgreSQL. See [the demo guide](docs/demos.md).

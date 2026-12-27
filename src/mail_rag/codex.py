@@ -56,12 +56,32 @@ class _StdioConnection:
             self._messages.put(None)
 
     def send(self, message: str) -> None:
+        """Write one JSON message line to the app-server process.
+
+        Args:
+            message: Serialized JSON-RPC message, without a trailing newline.
+
+        Raises:
+            OSError: If the app-server process has already stopped.
+        """
         if self.process.poll() is not None or self.process.stdin is None:
             raise OSError("Codex app-server process is not running.")
         self.process.stdin.write(message + "\n")
         self.process.stdin.flush()
 
     def recv(self, timeout: float | None = None) -> str:
+        """Read the next message line from the app-server.
+
+        Args:
+            timeout: Seconds to wait, or ``None`` to wait indefinitely.
+
+        Returns:
+            One non-empty JSON message line without its newline.
+
+        Raises:
+            TimeoutError: If no message arrives before the timeout.
+            OSError: If the app-server closed its stdout stream.
+        """
         try:
             message = self._messages.get(timeout=timeout)
         except queue.Empty as exc:
@@ -71,6 +91,7 @@ class _StdioConnection:
         return message
 
     def close(self) -> None:
+        """Stop the app-server process and close its stdio pipes."""
         if self.process.poll() is None:
             self.process.terminate()
             try:
@@ -85,6 +106,8 @@ class _StdioConnection:
 
 
 class _AppServer:
+    """Minimal JSON-RPC client for one Codex app-server connection."""
+
     def __init__(self, connection: Any) -> None:
         self.connection = connection
         self._next_id = 1
@@ -93,6 +116,7 @@ class _AppServer:
         self._turn_completed = True
 
     def _send(self, message: dict[str, Any]) -> None:
+        """Serialize one JSON-RPC message and write it to the connection."""
         try:
             self.connection.send(json.dumps(message, separators=(",", ":"), ensure_ascii=False))
         except (ConnectionClosed, OSError) as exc:
@@ -155,6 +179,22 @@ class _AppServer:
                 pass
 
     def generate(self, instructions: str, prompt: str, output_schema: dict[str, Any] | None = None) -> str:
+        """Run one text-only turn and return the assistant's final response.
+
+        User-configured MCP servers and hosted apps are disabled on the
+        thread, and any app-server request for tool execution is rejected.
+
+        Args:
+            instructions: System-level guidance for the turn.
+            prompt: User content to send to the model.
+            output_schema: Optional JSON schema that constrains the reply.
+
+        Returns:
+            The assistant's text response.
+
+        Raises:
+            CodexError: If the protocol exchange fails or times out.
+        """
         timeout = settings.codex_timeout
         self._rpc(
             "initialize",

@@ -13,3 +13,10 @@ PROMPTS.md
 
 # Local, username-specific launchd agents
 launchd/*.plist
+
+# Astro Starlight docs site (generated content and build output)
+docs-site/node_modules/
+docs-site/dist/
+docs-site/.astro/
+docs-site/src/content/docs/
+docs-site/public/assets/

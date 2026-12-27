@@ -317,11 +317,14 @@ def _mark_started(batch_id: str) -> tuple[str, str] | None:
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection that dials a pre-validated IP while verifying the endpoint hostname."""
+
     def __init__(self, hostname: str, ip: str, timeout: float):
         super().__init__(hostname, 443, timeout=timeout, context=ssl.create_default_context())
         self._pinned_ip = ip
 
     def connect(self) -> None:
+        """Open the TLS socket against the pinned IP, verifying the original hostname."""
         raw = socket.create_connection((self._pinned_ip, self.port), self.timeout)
         self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
 

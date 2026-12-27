@@ -31,10 +31,6 @@ build-backend = "hatchling.build"
 packages = ["src/mail_rag"]
 
 [dependency-groups]
-docs = [
-    "mkdocs-material>=9,<10",
-    "mkdocstrings[python]>=1,<2",
-]
 test = [
     "pytest>=9,<10",
 ]

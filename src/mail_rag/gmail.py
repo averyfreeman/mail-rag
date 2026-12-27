@@ -68,6 +68,14 @@ class _GmailQuotaPacer:
         self._next_request_at = time.monotonic() + 60.0 * self.request_cost / self.units_per_minute
 
     def lower_after_rate_limit(self) -> int | None:
+        """Reduce the saved rate after a rate-limit response, at most once per quota window.
+
+        Repeated 403 responses inside the same window describe the same
+        exhausted budget, so only the first one lowers the target.
+
+        Returns:
+            The new units-per-minute target, or ``None`` when no reduction was saved.
+        """
         # Repeated 403s in the same quota window usually describe the same
         # exhausted budget. Avoid compounding several reductions in seconds.
         self._successes_since_adjustment = 0
@@ -137,7 +145,17 @@ def _is_gmail_rate_limit_error(exc: HttpError) -> bool:
 
 
 def token_path_for_account(email: str) -> Path:
-    """Return the per-account OAuth token file path inside secrets/tokens/."""
+    """Return the per-account OAuth token file path inside secrets/tokens/.
+
+    Args:
+        email: Account email address used to name the token file.
+
+    Returns:
+        The token file path for the normalized email address.
+
+    Raises:
+        ValueError: If the email contains path separators, whitespace, or no ``@``.
+    """
     normalized = email.strip().lower()
     if (
         not normalized
@@ -152,7 +170,14 @@ def token_path_for_account(email: str) -> Path:
 
 
 def resolve_token_file(email: str | None = None) -> Path:
-    """Resolve the OAuth token path for an account, falling back to the legacy token file."""
+    """Resolve the OAuth token path for an account, falling back to the legacy token file.
+
+    Args:
+        email: Account email address, or ``None`` for the legacy token file.
+
+    Returns:
+        The per-account token path when it exists, otherwise the legacy token path.
+    """
     if email:
         per_account = token_path_for_account(email)
         if per_account.exists():
@@ -161,7 +186,14 @@ def resolve_token_file(email: str | None = None) -> Path:
 
 
 def has_token_for_account(email: str | None = None) -> bool:
-    """Return whether a saved OAuth token file exists for the given account."""
+    """Return whether a saved OAuth token file exists for the given account.
+
+    Args:
+        email: Account email address, or ``None`` to check the legacy token file only.
+
+    Returns:
+        Whether either the per-account token or the legacy token file exists.
+    """
     if email and token_path_for_account(email).exists():
         return True
     return settings.oauth_token_file.exists()

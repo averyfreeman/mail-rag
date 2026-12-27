@@ -64,7 +64,11 @@ def _account_counts() -> dict[str, Any]:
 
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
-    """Render local archive counts and the search entry point."""
+    """Render local archive counts and the search entry point.
+
+    Returns:
+        The overview page, or a 503 page when the database cannot be read.
+    """
     try:
         counts = _account_counts()
         return templates.TemplateResponse(request=request, name="index.html", context=_context(request, counts=counts))
@@ -74,7 +78,15 @@ def index(request: Request):
 
 @app.get("/search", response_class=HTMLResponse)
 def search_page(request: Request, q: str = "", answer_mode: bool = False):
-    """Render full-text search results and optional Codex answers."""
+    """Render full-text search results and optional Codex answers.
+
+    Args:
+        q: Search query, truncated to 2000 characters.
+        answer_mode: Whether to expand terms and summarize results with Codex.
+
+    Returns:
+        The search page with results and any service warnings.
+    """
     q = q[:2000]
     results = []
     reply = None
@@ -102,7 +114,16 @@ def search_page(request: Request, q: str = "", answer_mode: bool = False):
 
 @app.get("/senders", response_class=HTMLResponse)
 def senders_page(request: Request, q: str = "", category: str = "", page: int = 1):
-    """Render a paged sender list with protection and review controls."""
+    """Render a paged sender list with protection and review controls.
+
+    Args:
+        q: Filter text matched against sender email, name, and domain.
+        category: Optional sender category filter.
+        page: 1-based page number, clamped to the available pages.
+
+    Returns:
+        The senders page for the first imported account.
+    """
     q = q[:320]
     category = category[:80]
     page = max(1, min(page, 10000))
@@ -145,7 +166,15 @@ def senders_page(request: Request, q: str = "", category: str = "", page: int = 
 
 @app.get("/unsubscribe", response_class=HTMLResponse)
 def unsubscribe_page(request: Request, page: int = 1, link_page: int = 1):
-    """Render RFC 8058 endpoints and manual unsubscribe candidates."""
+    """Render RFC 8058 endpoints and manual unsubscribe candidates.
+
+    Args:
+        page: 1-based page number for grouped RFC 8058 endpoints.
+        link_page: 1-based page number for manual unsubscribe links.
+
+    Returns:
+        The unsubscribe options page.
+    """
     page = max(1, min(page, 10000))
     link_page = max(1, min(link_page, 10000))
     per_page = 100
@@ -192,7 +221,11 @@ def unsubscribe_page(request: Request, page: int = 1, link_page: int = 1):
 async def new_batch(request: Request, token: str = Form(...), kind: str = Form(...),
                     senders: list[str] = Form(default=[]), endpoints: list[str] = Form(default=[]),
                     domain: str = Form(default=""), endpoint: str = Form(default="")):
-    """Save an action preview and redirect to its review page."""
+    """Save an action preview and redirect to its review page.
+
+    Raises:
+        HTTPException: If the approval token is invalid or the action criteria are unsafe.
+    """
     await _check_post(request, token)
     try:
         batch_id = actions.create_preview(kind, senders=senders, domain=domain, endpoint=endpoint, endpoints=endpoints)
@@ -203,7 +236,11 @@ async def new_batch(request: Request, token: str = Form(...), kind: str = Form(.
 
 @app.post("/senders/protection")
 async def sender_protection(request: Request):
-    """Set or clear a sender's local protection after token validation."""
+    """Set or clear a sender's local protection after token validation.
+
+    Raises:
+        HTTPException: If the action, token, or sender is invalid.
+    """
     form = await request.form()
     target_sender = request.query_params.get("target_sender", "")
     protected_value = request.query_params.get("protected", "").lower()
@@ -220,7 +257,11 @@ async def sender_protection(request: Request):
 
 @app.get("/batches/{batch_id}", response_class=HTMLResponse)
 def batch_page(request: Request, batch_id: str):
-    """Render one saved action preview and its current status."""
+    """Render one saved action preview and its current status.
+
+    Raises:
+        HTTPException: If no preview has the given ID.
+    """
     batch = actions.get_batch(batch_id)
     if not batch:
         raise HTTPException(status_code=404, detail="Preview not found.")
@@ -229,7 +270,11 @@ def batch_page(request: Request, batch_id: str):
 
 @app.post("/batches/{batch_id}/approve")
 async def approve_batch(request: Request, batch_id: str, token: str = Form(...)):
-    """Apply a reviewed action after validating the local approval token."""
+    """Apply a reviewed action after validating the local approval token.
+
+    Raises:
+        HTTPException: If the approval token is invalid.
+    """
     await _check_post(request, token)
     try:
         actions.approve_batch(batch_id)
@@ -240,7 +285,11 @@ async def approve_batch(request: Request, batch_id: str, token: str = Form(...))
 
 @app.get("/accounts", response_class=HTMLResponse)
 def accounts_page(request: Request):
-    """Render all connected Gmail/Workspace accounts and their Slack routing settings."""
+    """Render all connected Gmail/Workspace accounts and their Slack routing settings.
+
+    Returns:
+        The accounts page with per-account counts, token presence, and routing state.
+    """
     with connect() as conn:
         rows = conn.execute(
             """SELECT a.id::text, a.email, a.last_sync_at, a.sync_error,
@@ -285,7 +334,11 @@ async def update_slack_route(
     enabled: str = Form(default="false"),
     reset_watermark: str = Form(default="false"),
 ):
-    """Save or update an account's Slack channel routing and delivery watermark."""
+    """Save or update an account's Slack channel routing and delivery watermark.
+
+    Raises:
+        HTTPException: If the token is invalid or the channel ID is blank.
+    """
     await _check_post(request, token)
     channel = slack_channel_id.strip()
     if not channel:
@@ -319,7 +372,11 @@ async def update_slack_route(
 
 @app.get("/slack", response_class=HTMLResponse)
 def slack_page(request: Request):
-    """Render Slackermail connector heartbeat, pending snoozes, and recent triage events."""
+    """Render Slackermail connector heartbeat, pending snoozes, and recent triage events.
+
+    Returns:
+        The Slack connector status page.
+    """
     with connect() as conn:
         hb_row = conn.execute(
             """SELECT status, last_seen_at, last_error, delivered_total
@@ -384,7 +441,11 @@ def slack_page(request: Request):
 
 @app.post("/slack/snoozes/{snooze_id}/wake")
 async def wake_snooze_now(request: Request, snooze_id: int, token: str = Form(...)):
-    """Reschedule a pending snooze to wake immediately on the next connector poll."""
+    """Reschedule a pending snooze to wake immediately on the next connector poll.
+
+    Raises:
+        HTTPException: If the approval token is invalid.
+    """
     await _check_post(request, token)
     with connect() as conn:
         conn.execute(
@@ -396,7 +457,11 @@ async def wake_snooze_now(request: Request, snooze_id: int, token: str = Form(..
 
 @app.post("/slack/snoozes/{snooze_id}/cancel")
 async def cancel_snooze(request: Request, snooze_id: int, token: str = Form(...)):
-    """Cancel a pending snooze."""
+    """Cancel a pending snooze.
+
+    Raises:
+        HTTPException: If the approval token is invalid.
+    """
     await _check_post(request, token)
     with connect() as conn:
         conn.execute(

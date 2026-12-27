@@ -64,7 +64,22 @@ def stop_sender(
     sender_email: str,
     service: Any | None = None,
 ) -> dict[str, Any]:
-    """Archive the message and create a Gmail filter so future mail from sender skips inbox."""
+    """Archive the message and create a Gmail filter so future mail from sender skips inbox.
+
+    Args:
+        account_id: Account UUID that owns the message.
+        account_email: Account email used to select the Gmail credentials.
+        message_id: Local message UUID to update.
+        gmail_id: Gmail message ID to modify.
+        sender_email: Sender whose future mail should skip the inbox.
+        service: Optional Gmail API client; created with write access when omitted.
+
+    Returns:
+        A summary with the action name, sender, and whether a filter was created.
+
+    Raises:
+        ProtectedSenderError: If the sender is protected in the local index.
+    """
     with connect() as conn:
         if _is_sender_protected(conn, account_id, sender_email):
             raise ProtectedSenderError(
@@ -110,6 +125,20 @@ def spam_sender(
 
     Note: Gmail API filter actions cannot add SPAM (see sql/004_disable_future_spam_filters.sql),
     so future messages from this sender are filtered to TRASH and skip inbox.
+
+    Args:
+        account_id: Account UUID that owns the message.
+        account_email: Account email used to select the Gmail credentials.
+        message_id: Local message UUID to update.
+        gmail_id: Gmail message ID to modify.
+        sender_email: Sender whose future mail should be filtered out of the inbox.
+        service: Optional Gmail API client; created with write access when omitted.
+
+    Returns:
+        A summary with the action name, sender, and whether a filter was created.
+
+    Raises:
+        ProtectedSenderError: If the sender is protected in the local index.
     """
     with connect() as conn:
         if _is_sender_protected(conn, account_id, sender_email):
@@ -159,7 +188,23 @@ def label_sender(
     label_name: str,
     service: Any | None = None,
 ) -> dict[str, Any]:
-    """Apply (and create if missing) a Gmail label, archive message, and filter sender."""
+    """Apply (and create if missing) a Gmail label, archive message, and filter sender.
+
+    Args:
+        account_id: Account UUID that owns the message.
+        account_email: Account email used to select the Gmail credentials.
+        message_id: Local message UUID to update.
+        gmail_id: Gmail message ID to modify.
+        sender_email: Sender whose future mail should receive the label.
+        label_name: Gmail label to find or create.
+        service: Optional Gmail API client; created with write access when omitted.
+
+    Returns:
+        A summary with the action name, resolved label, and whether a filter was created.
+
+    Raises:
+        ValueError: If the label name is empty.
+    """
     clean_label = label_name.strip()
     if not clean_label:
         raise ValueError("Label name cannot be empty.")
@@ -245,7 +290,22 @@ def reply_to_message(
     reply_body: str,
     service: Any | None = None,
 ) -> dict[str, Any]:
-    """Send a threaded RFC 2822 plain-text reply via Gmail API."""
+    """Send a threaded RFC 2822 plain-text reply via Gmail API.
+
+    Args:
+        account_id: Account UUID that owns the message.
+        account_email: Account email used to select the Gmail credentials.
+        message_id: Local message UUID recorded in the audit entry.
+        gmail_thread_id: Gmail thread ID that receives the reply.
+        sender_email: Recipient address for the reply.
+        subject: Original subject; prefixed with ``Re: `` when needed.
+        rfc822_message_id: Original RFC 822 Message-ID for threading headers.
+        reply_body: Plain-text body of the reply.
+        service: Optional Gmail API client; created with write access when omitted.
+
+    Returns:
+        A summary with the action name, sent Gmail ID, and recipient.
+    """
     msg = EmailMessage()
     msg["To"] = sender_email
     reply_subject = subject if subject.lower().startswith("re:") else f"Re: {subject}"

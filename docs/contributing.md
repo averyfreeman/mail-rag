@@ -1,19 +1,27 @@
 # Documentation development
 
-Install the documentation dependencies and preview the site with `uv`:
+The documentation site is an Astro Starlight project in `docs-site/`. The Markdown pages in `docs/` are the source for the guides; the Python API reference is generated from public docstrings in `src/mail_rag/` at build time.
+
+Install the site dependencies and preview the site locally:
 
 ```sh
-uv sync --group docs --group test
-uv run mkdocs serve
+cd docs-site
+npm install
+npm run dev
 ```
 
-After editing docs, build the site with strict warnings:
+Build the site:
 
 ```sh
-uv run mkdocs build --strict
+cd docs-site
+npm run build
 ```
 
-The generated site goes to `site/`, which is ignored by Git. Python API pages use Google-style docstrings from `src/mail_rag/`. Use `$write-better` for prose and docstring edits, and keep examples aligned with current CLI help and implementation.
+`npm run build` first runs `scripts/sync-content.mjs`, which copies the guide pages from `docs/` into the Starlight content directory, rewrites internal links for the `/mail-rag/` base path, copies `docs/assets/` into `public/assets/`, and generates `reference/` pages from the Python docstrings. The built site goes to `docs-site/dist/`, which is ignored by Git.
+
+The site uses the `starlight-theme-dracula` plugin. Keep `site` and `base` in `docs-site/astro.config.mjs` aligned with the GitHub Pages URL.
+
+Python API pages use Google-style docstrings from `src/mail_rag/`. Use `$write-better` for prose and docstring edits, and keep examples aligned with current CLI help and implementation.
 
 ## Rebuild the terminal demo
 
